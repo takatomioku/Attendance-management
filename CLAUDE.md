@@ -44,12 +44,16 @@ rm -rf .next node_modules && npm install
 | `/api/attendance/status` | GET | 職員の最終打刻状態取得（単件、現在未使用） |
 | `/api/admin/records` | GET / POST | 管理者用打刻記録の取得・追加 |
 | `/api/admin/records/[id]` | PUT / DELETE | 個別レコードの編集・削除 |
-| `/api/admin/export` | GET | Excelエクスポート（職員別シート、J列に連絡メモ、K列に備考、L列に有給） |
+| `/api/admin/export` | GET | Excelエクスポート（職員別シート、J列に連絡メモ、K列に備考、L列に有給、M〜O列に休みカレンダー） |
 | `/api/admin/cleanup` | GET / DELETE | 古いデータの件数確認・一括削除 |
 | `/api/admin/remarks` | GET / PUT | 管理者備考の取得（`?month=YYYY-MM`）・upsert/削除 |
 | `/api/admin/ip-allowlist` | GET / POST / DELETE | 院内Wi-Fi打刻制限の設定取得・ON/OFF切替・許可IP追加/削除 |
 | `/api/admin/ip-allowlist/auto` | POST | IP監視プログラムからの許可IP自動更新（Bearerトークン認証） |
 | `/api/memos` | GET / POST | 連絡メモの取得・投稿（`?month=YYYY-MM` でフィルタ） |
+| `/api/calendar` | GET | 休みカレンダーの月データ一式（`?month=YYYY-MM`） |
+| `/api/calendar/leaves` | POST / DELETE | 年休・代休の登録・取り消し |
+| `/api/calendar/duties` | POST / DELETE | 大腸検査当番の登録・取り消し |
+| `/api/admin/calendar` | PUT / POST / DELETE | 締め切り日の設定（PUT）、臨時の休みの登録・解除（要ログイン） |
 
 ### 管理者画面一覧
 
@@ -57,6 +61,7 @@ rm -rf .next node_modules && npm install
 |------|------|
 | `/admin` | ダッシュボード（当日の職員ステータス一覧） |
 | `/admin/monthly` | 月次集計 |
+| `/admin/calendar` | 休みカレンダー（締め切り日・臨時の休みの設定、締め切り後の修正） |
 | `/admin/edit` | 打刻修正（レコードの追加・編集・削除） |
 | `/admin/settings` | 設定（古いデータの一括削除・院内Wi-Fi打刻制限） |
 
@@ -144,6 +149,18 @@ clock_out → clock_in  （複数セッション対応）
 - **IP変更時の自動更新**: 院内回線のIPは毎週日曜（AM4〜5時頃）に変わる。院長ノートPCで1時間ごとに動くIP監視プログラム（別リポジトリ `IP_inform_app` の `ip_monitor.py`）が変化を検知すると、`POST /api/admin/ip-allowlist/auto` に `{ newIp, oldIp, host, detectedAt }` を直接送る（失敗時は次回実行で再試行、結果はGmail通知に記載）。APIは管理者セッションではなく環境変数 `IP_AUTO_UPDATE_TOKEN` の Bearer トークンで認証する（未設定なら常に401）。新IPを `自動登録（IP監視）…` ラベルで追加し、旧IPは**同ラベルの行だけ**削除する（手動登録行は消さない）。
 - **既知の限界**: IP制限は「自宅・外出先からの打刻防止」には有効だが万能ではない。(1) v6プラス等のIPoEでグローバルIPv4が他事業者と共有(CGN)される場合、同一IPの第三者を誤って許可しうる。(2) フレッツのIPv6委任プレフィックスが /56・/48 の環境では端末ごとに /64 が変わるため、必要に応じて手動で短いプレフィックスを登録する。物理QR運用との併用が前提。
 
+### 休みカレンダー（年休・代休・大腸検査当番）
+
+職員用 `/calendar`（打刻画面と同じくログインなし）と管理者用 `/admin/calendar` は同じ `components/calendar/LeaveCalendar.tsx` を使う。管理者用だけ `CalendarSettings` を表示する。
+
+- **休診・祝日・検査日の判定**は `lib/clinic-calendar.ts` に集約（DBアクセスなし、画面とAPIの両方で使う）。休診は日曜・祝日・第2第4第5土曜・第1第3土曜の午後・第1第3第5水曜の午後と `clinic_closures`。大腸検査は第2・第4水曜の午後（午後が休診なら実施しない）。祝日は計算で求めており、法改正で祝日が変わったら `FIXED_HOLIDAYS` / `MONDAY_HOLIDAYS` を直す。
+- **休みは半日1行**で `staff_leaves` に保存し、1日休みは午前・午後の2行。表示時に `groupLeaves()` でまとめる。
+- **代休は本人の大腸検査当番に紐付く**（`source_date`）。当番1回につき半日1回。二重使用はユニーク制約、当番に入っていない人の代休と、代休が残る当番の削除は外部キー制約で防ぐ。先に当番を登録しないと代休は入力できない。
+- 当番の定員は `COLONOSCOPY_STAFF` = 4（看護師3人・事務1人）で、5人目は拒否する。`staff` に職種の情報がないため、職種の内訳まではチェックしない。
+- **締め切り**は月ごと（`calendar_deadlines`）で当日まで入力可。過ぎると職員は登録も取り消しもできず、ログイン中の管理者だけ変更できる。判定は `lib/calendar-server.ts` の `getLockState()`。
+- 休診日への入力は管理者でも不可。入力後に臨時の休みを設定した場合、入力は消さずに赤く表示し、管理者画面に一覧を出す。
+- Tailwind は `lib/` を走査しないため、色クラスは `components/calendar/chips.ts` に置く。
+
 ### タイムゾーン
 
 - DBには UTC で保存
@@ -169,9 +186,10 @@ clock_out → clock_in  （複数セッション対応）
 `/api/admin/export?month=YYYY-MM` が `.xlsx` を返す（`xlsx` ライブラリ使用）:
 - 職員ごとに1シート（シート名 = 職員名）
 - A列: 日付、B〜I列: 出勤・退勤・休憩開始・休憩終了・外出・帰院・夜間当番開始・夜間当番終了、**J列: 連絡メモ**（同日の `staff_memos` を「、」で結合）、**K列: 備考**（`daily_remarks`）、**L列: 有給**
-- L列は**有給管理アプリ（別Supabaseプロジェクト・Prisma）のDB**を `lib/leave.ts` の `fetchMonthlyLeaves()` が `pg` で直接読む（読み取りのみ）。承認済みの `ANNUAL`→「有給（1日）」、`HALF_DAY`→「有給（午前半休）/（午後半休）」、`HOURLY`→「時間休（N時間）」。複数日の申請は1日ずつ展開。シート末尾に「有給合計」行
+- L列は**有給管理アプリ（別Supabaseプロジェクト・Prisma）のDB**を `lib/leave.ts` の `fetchMonthlyLeaves()` が `pg` で直接読む（読み取りのみ）。承認済みの `ANNUAL`→「有給（1日）」、`HALF_DAY`→「有給（午前半休）/（午後半休）」、`HOURLY`→「時間休（N時間）」。複数日の申請は1日ずつ展開。シート末尾に「合計」行
 - 職員の紐付けは**名前**（空白を除去して比較）。両アプリで漢字が違うと紐付かないので、職員名を変えるときは両方を揃える
 - 日付は `to_char` で文字列化して取得する（pg の Date 変換はローカルTZの影響を受けるため）
+- M〜O列は**休みカレンダー**の内容（年休・代休・大腸検査）。L列の有給（有給管理アプリの承認済み）とは出どころが別で、突き合わせはしていない。取得に失敗しても出力は続行し、ヘッダーに「（取得失敗）」が付く
 - 有給DBの取得に失敗しても勤怠の出力は続行し、ヘッダーが「有給（取得失敗）」になる（サーバーログに `[export]`）
 
 ## UIデザイン方針
@@ -241,15 +259,19 @@ setState(Array.isArray(data) ? data : []);
 
 ## Supabaseスキーマ
 
-`supabase/schema.sql` に定義。テーブル:
+`supabase/schema.sql` に定義（休みカレンダーの4テーブルのみ `supabase/leave_calendar.sql`）。テーブル:
 - `staff`: 職員マスタ（id, name, display_order）
 - `attendance_records`: 打刻記録（staff_id, action, timestamp, work_date, note）
 - `staff_memos`: 連絡メモ（staff_id, memo_date, content）— 職員が打刻画面から投稿
 - `daily_remarks`: 管理者備考（staff_id, remark_date, content）— 管理者が月次画面からインライン編集。`(staff_id, remark_date)` にユニーク制約
 - `app_settings`: アプリ設定のキーバリュー（key, value(JSONB)）— `ip_restriction_enabled` で打刻制限のON/OFFを保持
 - `ip_allowlist`: 打刻を許可するIP/CIDR一覧（label, cidr）— IPv4・IPv6両対応
+- `staff_leaves`: 年休・代休（staff_id, leave_date, half, kind, source_date）— 半日1行
+- `colonoscopy_duties`: 大腸検査の当番（staff_id, duty_date）
+- `clinic_closures`: 臨時の休み（closed_date, period, reason）
+- `calendar_deadlines`: 月ごとの入力締め切り日（month, deadline）
 
-`app_settings` / `ip_allowlist` は公開RLSポリシーを付けない（匿名からは読めない）。打刻API・管理APIは `createServiceClient()`（service_role）でRLSをバイパスして読む。
+`app_settings` / `ip_allowlist` と休みカレンダーの4テーブルは公開RLSポリシーを付けない（匿名からは読めない）。打刻API・管理APIは `createServiceClient()`（service_role）でRLSをバイパスして読む。
 
 `action` の値: `clock_in` / `clock_out` / `break_start` / `break_end` / `go_out` / `return` / `night_duty_start` / `night_duty_end`
 

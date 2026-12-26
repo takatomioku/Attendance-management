@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useCallback } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { ChevronLeft, ChevronRight, Check, AlertCircle, FileText, Clock } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Check, AlertCircle, FileText, Clock, CalendarDays } from 'lucide-react';
 import { Staff, ActionType, AttendanceRecord } from '@/types';
 import {
   ACTION_LABELS,
@@ -252,7 +252,7 @@ export function PunchFlow({
                   </div>
                 )}
                 {staffGrid(handleSelectName)}
-                <div className="mt-6 grid grid-cols-3 gap-2">
+                <div className="mt-6 grid grid-cols-2 gap-2">
                   <button
                     onClick={() => { setError(null); setStep('memo_name'); }}
                     className={cn(
@@ -275,6 +275,17 @@ export function PunchFlow({
                     <Clock className="w-4 h-4" />
                     タイムカードを確認する
                   </button>
+                  <a
+                    href="/calendar"
+                    className={cn(
+                      'flex flex-col items-center gap-1.5 py-3 px-2 rounded-md-lg',
+                      'bg-md-primary-container text-md-on-primary-container text-xs font-medium',
+                      'hover:shadow-md-1 transition-[box-shadow] duration-md-s4 active:scale-[0.97]'
+                    )}
+                  >
+                    <CalendarDays className="w-4 h-4" />
+                    休みカレンダー
+                  </a>
                   <a
                     href="/admin"
                     className={cn(

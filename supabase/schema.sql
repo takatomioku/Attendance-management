@@ -107,6 +107,8 @@ CREATE TABLE IF NOT EXISTS ip_allowlist (
 ALTER TABLE app_settings ENABLE ROW LEVEL SECURITY;
 ALTER TABLE ip_allowlist ENABLE ROW LEVEL SECURITY;
 
+-- 休みカレンダー（年休・代休・大腸検査当番）のテーブルは supabase/leave_calendar.sql を参照
+
 -- =============================================
 -- 初期データ：職員
 -- =============================================

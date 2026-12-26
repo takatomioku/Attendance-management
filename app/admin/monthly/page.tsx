@@ -3,8 +3,10 @@
 import { useState, useEffect, useCallback } from 'react';
 import { motion } from 'framer-motion';
 import { ChevronLeft, ChevronRight, Download } from 'lucide-react';
-import { Staff, AttendanceRecord, ActionType, StaffMemo } from '@/types';
+import { Staff, AttendanceRecord, ActionType, StaffMemo, ColonoscopyDuty } from '@/types';
 import { calculateWorkHours, formatTime, ACTION_LABELS } from '@/lib/utils';
+import { formatLeaveDetail, groupLeaves, LEAVE_KIND_LABELS, LeaveGroup } from '@/lib/clinic-calendar';
+import { DUTY_CHIP_CLASS, LEAVE_CHIP_CLASS } from '@/components/calendar/chips';
 
 type DaySummary = {
   date: string;
@@ -13,6 +15,8 @@ type DaySummary = {
   isOvertime: boolean;
   hasMissedPunch: boolean;
   memo: string | null;
+  leaves: LeaveGroup[];
+  onDuty: boolean;
 };
 
 type StaffSummary = {
@@ -48,6 +52,9 @@ export default function MonthlyPage() {
   const [records, setRecords] = useState<AttendanceRecord[]>([]);
   const [memos, setMemos] = useState<StaffMemo[]>([]);
   const [remarksMap, setRemarksMap] = useState<Record<string, string>>({});
+  const [leaveGroups, setLeaveGroups] = useState<LeaveGroup[]>([]);
+  const [duties, setDuties] = useState<ColonoscopyDuty[]>([]);
+  const [calendarError, setCalendarError] = useState('');
   const [loading, setLoading] = useState(true);
   const [expandedStaff, setExpandedStaff] = useState<string | null>(null);
   const [editingCell, setEditingCell] = useState<{ staffId: string; date: string } | null>(null);
@@ -56,17 +63,19 @@ export default function MonthlyPage() {
   const fetchData = useCallback(async (ym: string) => {
     setLoading(true);
     try {
-      const [staffRes, recRes, memosRes, remarksRes] = await Promise.all([
+      const [staffRes, recRes, memosRes, remarksRes, calendarRes] = await Promise.all([
         fetch('/api/staff'),
         fetch(`/api/admin/records?month=${ym}`),
         fetch(`/api/memos?month=${ym}`),
         fetch(`/api/admin/remarks?month=${ym}`),
+        fetch(`/api/calendar?month=${ym}`, { cache: 'no-store' }),
       ]);
-      const [staffData, recData, memosData, remarksData] = await Promise.all([
+      const [staffData, recData, memosData, remarksData, calendarData] = await Promise.all([
         staffRes.json(),
         recRes.json(),
         memosRes.json(),
         remarksRes.json(),
+        calendarRes.json(),
       ]);
       setStaffList(Array.isArray(staffData) ? staffData : []);
       setRecords(Array.isArray(recData) ? recData : []);
@@ -78,6 +87,9 @@ export default function MonthlyPage() {
         }
       }
       setRemarksMap(map);
+      setLeaveGroups(Array.isArray(calendarData.leaves) ? groupLeaves(calendarData.leaves) : []);
+      setDuties(Array.isArray(calendarData.duties) ? calendarData.duties : []);
+      setCalendarError(calendarData.error ?? '');
     } finally {
       setLoading(false);
     }
@@ -125,6 +137,8 @@ export default function MonthlyPage() {
         isOvertime: (workHours ?? 0) > 8,
         hasMissedPunch: hasClockedIn && !hasClockedOut,
         memo: dayMemos.length > 0 ? dayMemos.map((mm) => mm.content).join('、') : null,
+        leaves: leaveGroups.filter((g) => g.staff_id === s.id && g.date === date),
+        onDuty: duties.some((x) => x.staff_id === s.id && x.duty_date === date),
       };
     });
     const totalHours = daySummaries.reduce((sum, d) => sum + (d.workHours ?? 0), 0);
@@ -179,6 +193,12 @@ export default function MonthlyPage() {
         </button>
       </div>
 
+      {calendarError && (
+        <p className="mb-4 px-4 py-3 rounded-md-lg bg-md-warning-container text-md-on-warning-container text-sm">
+          休みカレンダーを読み込めませんでした：{calendarError}
+        </p>
+      )}
+
       {loading ? (
         <div className="text-center py-20 text-md-on-surface-variant">読み込み中…</div>
       ) : (
@@ -231,6 +251,7 @@ export default function MonthlyPage() {
                           <th className="text-left px-6 py-2.5 font-medium">日付</th>
                           <th className="text-left px-6 py-2.5 font-medium">勤務時間</th>
                           <th className="text-left px-6 py-2.5 font-medium">打刻記録</th>
+                          <th className="text-left px-6 py-2.5 font-medium">休み・大腸検査</th>
                           <th className="text-left px-6 py-2.5 font-medium min-w-[160px]">
                             備考
                             <span className="ml-1.5 text-[10px] font-normal text-md-on-surface-variant/50">クリックで編集</span>
@@ -273,6 +294,23 @@ export default function MonthlyPage() {
                                         {formatTime(r.timestamp)}
                                       </span>
                                     ))}
+                                  </div>
+                                </td>
+                                <td className="px-6 py-2.5">
+                                  <div className="flex flex-wrap gap-1 text-xs">
+                                    {d.leaves.map((g) => (
+                                      <span
+                                        key={g.kind}
+                                        className={`px-2.5 py-0.5 rounded-md-xs whitespace-nowrap ${LEAVE_CHIP_CLASS[g.kind]}`}
+                                      >
+                                        {LEAVE_KIND_LABELS[g.kind]} {formatLeaveDetail(g)}
+                                      </span>
+                                    ))}
+                                    {d.onDuty && (
+                                      <span className={`px-2.5 py-0.5 rounded-md-xs whitespace-nowrap ${DUTY_CHIP_CLASS}`}>
+                                        大腸検査
+                                      </span>
+                                    )}
                                   </div>
                                 </td>
                                 <td className="px-6 py-2.5 text-xs min-w-[160px]">

@@ -55,3 +55,41 @@ export interface DailyStaffStatus {
   workHours: number | null;
   records: AttendanceRecord[];
 }
+
+export type Half = 'am' | 'pm';
+export type LeavePeriod = 'full' | Half;
+export type LeaveKind = 'annual' | 'comp';
+
+/** 年休・代休（半日で1件。1日休みは午前・午後の2件） */
+export interface StaffLeave {
+  id: string;
+  staff_id: string;
+  leave_date: string;
+  half: Half;
+  kind: LeaveKind;
+  source_date: string | null;
+}
+
+export interface ColonoscopyDuty {
+  staff_id: string;
+  duty_date: string;
+}
+
+export interface ClinicClosure {
+  closed_date: string;
+  period: LeavePeriod;
+  reason: string | null;
+}
+
+export interface CalendarData {
+  leaves: StaffLeave[];
+  /** 代休のもとになりうる当番（表示月の6ヶ月前〜翌月） */
+  duties: ColonoscopyDuty[];
+  /** 代休として使用済みの当番 */
+  usedDuties: { staff_id: string; source_date: string }[];
+  closures: ClinicClosure[];
+  deadline: string | null;
+  isAdmin: boolean;
+  /** 締め切り後のため入力できない（管理者は常に false） */
+  locked: boolean;
+}
