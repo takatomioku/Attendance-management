@@ -8,6 +8,9 @@ CREATE TABLE IF NOT EXISTS staff (
   id UUID DEFAULT gen_random_uuid() PRIMARY KEY,
   name TEXT NOT NULL,
   display_order INTEGER NOT NULL DEFAULT 0,
+  role TEXT CHECK (role IN ('doctor', 'nurse', 'clerk')), -- 医師 / 看護師 / 事務（NULL は未設定）
+  colonoscopy BOOLEAN NOT NULL DEFAULT TRUE, -- 大腸検査の当番に入るか
+  retired_on DATE, -- 最終在籍日（翌日から画面に出なくなる）
   created_at TIMESTAMPTZ DEFAULT NOW()
 );
 

@@ -4,7 +4,7 @@ import { useState, useEffect, useCallback } from 'react';
 import { motion } from 'framer-motion';
 import { ChevronLeft, ChevronRight, Download } from 'lucide-react';
 import { Staff, AttendanceRecord, ActionType, StaffMemo, ColonoscopyDuty } from '@/types';
-import { calculateWorkHours, formatTime, ACTION_LABELS } from '@/lib/utils';
+import { calculateWorkHours, formatTime, isEmployedOn, ACTION_LABELS } from '@/lib/utils';
 import { formatLeaveDetail, groupLeaves, LEAVE_KIND_LABELS, LeaveGroup } from '@/lib/clinic-calendar';
 import { DUTY_CHIP_CLASS, LEAVE_CHIP_CLASS } from '@/components/calendar/chips';
 
@@ -121,7 +121,12 @@ export default function MonthlyPage() {
 
   const days = getMonthDays(yearMonth);
 
-  const summaries: StaffSummary[] = staffList.map((s) => {
+  // 退職した月までは表示する。退職後の月でも打刻が残っていれば隠さない
+  const visibleStaff = staffList.filter(
+    (s) => isEmployedOn(s, `${yearMonth}-01`) || records.some((r) => r.staff_id === s.id)
+  );
+
+  const summaries: StaffSummary[] = visibleStaff.map((s) => {
     const myRecords = records.filter((r) => r.staff_id === s.id);
     const myMemos = memos.filter((mm) => mm.staff_id === s.id);
     const daySummaries = days.map((date) => {

@@ -1,7 +1,14 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createServiceClient } from '@/lib/supabase/server';
 import { badRequest, dbError, rejectIfLocked } from '@/lib/calendar-server';
-import { COLONOSCOPY_STAFF, isColonoscopyDay, isValidDate } from '@/lib/clinic-calendar';
+import {
+  COLONOSCOPY_CAPACITY,
+  getDutyRole,
+  isColonoscopyDay,
+  isValidDate,
+  ROLE_LABELS,
+} from '@/lib/clinic-calendar';
+import { Staff } from '@/types';
 
 // 大腸検査当番の登録
 export async function POST(request: NextRequest) {
@@ -15,7 +22,7 @@ export async function POST(request: NextRequest) {
   if (lockedResponse) return lockedResponse;
 
   const supabase = createServiceClient();
-  const [closures, leave, duties] = await Promise.all([
+  const [closures, leave, duties, staff] = await Promise.all([
     supabase.from('clinic_closures').select('closed_date, period, reason').eq('closed_date', date),
     supabase
       .from('staff_leaves')
@@ -25,17 +32,27 @@ export async function POST(request: NextRequest) {
       .eq('half', 'pm')
       .maybeSingle(),
     supabase.from('colonoscopy_duties').select('staff_id').eq('duty_date', date),
+    supabase.from('staff').select('id, role, colonoscopy'),
   ]);
   if (closures.error) return dbError(closures.error);
   if (leave.error) return dbError(leave.error);
   if (duties.error) return dbError(duties.error);
+  if (staff.error) return dbError(staff.error);
+
+  const staffList = staff.data as Pick<Staff, 'id' | 'role' | 'colonoscopy'>[];
+  const member = staffList.find((s) => s.id === staff_id);
+  const role = member && getDutyRole(member);
+  if (!role) return badRequest('大腸検査の当番に入る職員として登録されていません');
   if (!isColonoscopyDay(date, closures.data)) return badRequest('大腸検査の実施日ではありません');
   if (leave.data) return badRequest('この日の午後は休みが入力されています', 409);
   if (duties.data.some((d) => d.staff_id === staff_id)) {
     return badRequest('すでに当番に入っています', 409);
   }
-  if (duties.data.length >= COLONOSCOPY_STAFF) {
-    return badRequest(`当番は${COLONOSCOPY_STAFF}人そろっています`, 409);
+  const sameRole = duties.data.filter(
+    (d) => staffList.find((s) => s.id === d.staff_id)?.role === role
+  );
+  if (sameRole.length >= COLONOSCOPY_CAPACITY[role]) {
+    return badRequest(`${ROLE_LABELS[role]}は${COLONOSCOPY_CAPACITY[role]}人そろっています`, 409);
   }
 
   const { error } = await supabase.from('colonoscopy_duties').insert({ staff_id, duty_date: date });

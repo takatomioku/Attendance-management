@@ -4,17 +4,21 @@ import { useState } from 'react';
 import * as Dialog from '@radix-ui/react-dialog';
 import { AlertCircle, X } from 'lucide-react';
 import { CalendarData, Half, LeaveKind, LeavePeriod, Staff } from '@/types';
-import { cn } from '@/lib/utils';
+import { cn, isEmployedOn } from '@/lib/utils';
 import {
-  COLONOSCOPY_STAFF,
+  COLONOSCOPY_CAPACITY,
+  DutyRole,
   formatLeaveDetail,
   formatMD,
   getClosedHalves,
+  getDutyRole,
   HALF_LABELS,
   isColonoscopyDay,
   LEAVE_KIND_LABELS,
   LeaveGroup,
   PERIOD_LABELS,
+  ROLE_LABELS,
+  STAFF_ROLES,
 } from '@/lib/clinic-calendar';
 import { DUTY_CHIP_CLASS, LEAVE_CHIP_CLASS } from './chips';
 import type { Mutate } from './LeaveCalendar';
@@ -40,7 +44,7 @@ export function DayDialog({
   groups,
   staffList,
   names,
-  staffId,
+  staffId: chosenStaffId,
   onStaffChange,
   mutate,
   onClose,
@@ -65,8 +69,28 @@ export function DayDialog({
   const closed = getClosedHalves(date, data.closures);
   const colonoscopy = isColonoscopyDay(date, data.closures);
   const duties = data.duties.filter((d) => d.duty_date === date);
-  const dutyFull = duties.length >= COLONOSCOPY_STAFF;
   const canAdd = !data.locked && (!closed.am || !closed.pm);
+
+  // ---- 名前の選択肢（職種別）。代休と大腸検査は当番に入る職員だけ ----
+  const selectable = staffList.filter(
+    (s) =>
+      isEmployedOn(s, date) &&
+      (type === 'annual' ||
+        getDutyRole(s) ||
+        (type === 'comp' && data.duties.some((d) => d.staff_id === s.id)))
+  );
+  const staffGroups = [...STAFF_ROLES, null]
+    .map((role) => ({ role, members: selectable.filter((s) => (s.role ?? null) === role) }))
+    .filter((g) => g.members.length > 0);
+  const dutyShortage = (role: DutyRole) =>
+    COLONOSCOPY_CAPACITY[role] -
+    duties.filter((d) => staffList.find((s) => s.id === d.staff_id)?.role === role).length;
+
+  // 前の日付や種類で選んだ職員が選択肢にいなければ未選択として扱う
+  const selected = selectable.find((s) => s.id === chosenStaffId);
+  const staffId = selected?.id ?? null;
+  const dutyRole = selected ? getDutyRole(selected) : null;
+  const dutyFull = !!dutyRole && dutyShortage(dutyRole) <= 0;
 
   // ---- 選択中の職員がこの日に入力できる時間帯 ----
   const onDuty = duties.some((d) => d.staff_id === staffId);
@@ -105,7 +129,9 @@ export function DayDialog({
   let hint = '';
   if (staffId && type === 'duty') {
     if (onDuty) hint = 'すでに当番に入っています。';
-    else if (dutyFull) hint = `当番は${COLONOSCOPY_STAFF}人そろっています。交代するときは先に取り消してください。`;
+    else if (dutyRole && dutyFull) {
+      hint = `${ROLE_LABELS[dutyRole]}はそろっています。交代するときは先に取り消してください。`;
+    }
     else if (!isFree('pm')) hint = 'この日の午後は休みが入力されています。';
   } else if (staffId) {
     if (!isFree('am') && !isFree('pm')) {
@@ -260,25 +286,41 @@ export function DayDialog({
                   </div>
                 </fieldset>
 
-                <fieldset>
-                  <legend className="text-sm font-medium text-md-on-surface mb-2">名前</legend>
-                  <div className="grid grid-cols-4 gap-2">
-                    {staffList.map((s) => (
-                      <button
-                        key={s.id}
-                        type="button"
-                        aria-pressed={staffId === s.id}
-                        onClick={() => {
-                          onStaffChange(s.id);
-                          setError('');
-                        }}
-                        className={optionClass(staffId === s.id)}
-                      >
-                        {names[s.id]}
-                      </button>
-                    ))}
-                  </div>
-                </fieldset>
+                {staffGroups.map(({ role, members }) => (
+                  <fieldset key={role ?? 'other'}>
+                    <legend className="text-sm font-medium text-md-on-surface mb-2">
+                      {role ? ROLE_LABELS[role] : 'その他'}
+                      {type === 'duty' && role && role !== 'doctor' && (
+                        <span className="ml-2 text-xs font-normal text-md-on-surface-variant">
+                          {dutyShortage(role) > 0
+                            ? `${COLONOSCOPY_CAPACITY[role]}人中、あと${dutyShortage(role)}人`
+                            : `${COLONOSCOPY_CAPACITY[role]}人そろっています`}
+                        </span>
+                      )}
+                    </legend>
+                    <div className="grid grid-cols-4 gap-2">
+                      {members.map((s) => (
+                        <button
+                          key={s.id}
+                          type="button"
+                          aria-pressed={staffId === s.id}
+                          onClick={() => {
+                            onStaffChange(s.id);
+                            setError('');
+                          }}
+                          className={optionClass(staffId === s.id)}
+                        >
+                          {names[s.id]}
+                        </button>
+                      ))}
+                    </div>
+                  </fieldset>
+                ))}
+                {type !== 'annual' && (
+                  <p className="text-xs text-md-on-surface-variant">
+                    大腸検査の当番に入る職員だけを表示しています。
+                  </p>
+                )}
 
                 {type !== 'duty' && (
                   <fieldset>

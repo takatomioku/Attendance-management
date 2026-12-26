@@ -2,10 +2,34 @@
 // 休みカレンダーの休診日・祝日・大腸検査日の判定（DBアクセスなし）
 // 日付はすべて YYYY-MM-DD 文字列で扱い、曜日計算はUTCで行う（実行環境のTZに依存させない）
 // =============================================
-import { ClinicClosure, Half, LeaveKind, LeavePeriod, StaffLeave } from '@/types';
+import {
+  ClinicClosure,
+  Half,
+  LeaveKind,
+  LeavePeriod,
+  Staff,
+  StaffLeave,
+  StaffRole,
+} from '@/types';
 
-/** 大腸検査の当番の定員（看護師3人・事務1人） */
-export const COLONOSCOPY_STAFF = 4;
+export const STAFF_ROLES: StaffRole[] = ['nurse', 'clerk', 'doctor'];
+export const ROLE_LABELS: Record<StaffRole, string> = {
+  nurse: '看護師',
+  clerk: '事務',
+  doctor: '医師',
+};
+
+/** 大腸検査の当番に入る職種 */
+export type DutyRole = Exclude<StaffRole, 'doctor'>;
+export const DUTY_ROLES: DutyRole[] = ['nurse', 'clerk'];
+
+/** 大腸検査の当番の職種別の定員 */
+export const COLONOSCOPY_CAPACITY: Record<DutyRole, number> = { nurse: 3, clerk: 1 };
+
+/** 大腸検査の当番での職種。当番に入らない職員（医師・職種未設定を含む）は null */
+export function getDutyRole(staff: Pick<Staff, 'role' | 'colonoscopy'>): DutyRole | null {
+  return staff.colonoscopy && staff.role && staff.role !== 'doctor' ? staff.role : null;
+}
 
 export const DOW_LABELS = ['日', '月', '火', '水', '木', '金', '土'];
 export const HALF_LABELS: Record<Half, string> = { am: '午前', pm: '午後' };

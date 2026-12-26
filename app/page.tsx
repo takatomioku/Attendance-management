@@ -1,7 +1,7 @@
 import { createServiceClient } from '@/lib/supabase/server';
 import { PunchFlow } from '@/components/PunchFlow';
 import { Staff, ActionType } from '@/types';
-import { getJSTDateString } from '@/lib/utils';
+import { getJSTDateString, isEmployedOn } from '@/lib/utils';
 
 export const dynamic = 'force-dynamic';
 
@@ -54,7 +54,7 @@ export default async function HomePage() {
 
   return (
     <PunchFlow
-      staffList={(staffList as Staff[]) ?? []}
+      staffList={((staffList as Staff[]) ?? []).filter((s) => isEmployedOn(s, today))}
       initialStatuses={initialStatuses}
       incompleteDates={incompleteDates}
     />

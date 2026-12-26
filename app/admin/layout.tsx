@@ -3,9 +3,9 @@ import { LogoutButton } from '@/components/admin/LogoutButton';
 
 export default function AdminLayout({ children }: { children: React.ReactNode }) {
   return (
-    <div className="min-h-screen bg-md-surface-container">
+    <div className="min-h-screen bg-md-surface-container print:min-h-0 print:bg-transparent">
       {/* MD3 Top App Bar (Small) */}
-      <header className="fixed top-0 left-0 right-0 z-50 bg-md-surface shadow-md-1">
+      <header className="fixed top-0 left-0 right-0 z-50 bg-md-surface shadow-md-1 print:hidden">
         <div className="max-w-6xl mx-auto px-4 h-16 flex items-center justify-between gap-3">
           {/* Leading: logo + title */}
           <div className="flex items-center gap-3 flex-shrink-0">
@@ -31,7 +31,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
         </div>
       </header>
 
-      <main className="max-w-6xl mx-auto px-4 pt-24 pb-12">
+      <main className="max-w-6xl mx-auto px-4 pt-24 pb-12 print:max-w-none print:p-0">
         {children}
       </main>
     </div>

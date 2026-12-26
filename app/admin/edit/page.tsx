@@ -4,7 +4,7 @@ import { useState, useEffect, useCallback } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Plus, Pencil, Trash2, X, Check, AlertCircle } from 'lucide-react';
 import { Staff, AttendanceRecord, ActionType } from '@/types';
-import { ACTION_LABELS, formatTime, getJSTDateString, cn } from '@/lib/utils';
+import { ACTION_LABELS, formatTime, getJSTDateString, isEmployedOn, cn } from '@/lib/utils';
 
 const ACTION_OPTIONS: ActionType[] = [
   'clock_in', 'clock_out', 'break_start', 'break_end', 'go_out', 'return',
@@ -171,7 +171,10 @@ export default function EditPage() {
             >
               <option value="">選択してください</option>
               {staffList.map((s) => (
-                <option key={s.id} value={s.id}>{s.name}</option>
+                // 退職者も過去の打刻を直せるよう、選択肢には残す
+                <option key={s.id} value={s.id}>
+                  {s.name}{isEmployedOn(s, getJSTDateString()) ? '' : '（退職）'}
+                </option>
               ))}
             </select>
           </div>

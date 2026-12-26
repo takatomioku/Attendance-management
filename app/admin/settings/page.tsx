@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import { IpAllowlistSettings } from '@/components/admin/IpAllowlistSettings';
+import { RetirementSettings } from '@/components/admin/RetirementSettings';
 
 const PRESETS = [
   { label: '3ヶ月より前', months: 3 },
@@ -75,7 +76,7 @@ export default function SettingsPage() {
     <div>
       <div className="mb-8">
         <h1 className="text-2xl font-semibold text-md-on-surface tracking-tight">設定</h1>
-        <p className="text-sm text-md-on-surface-variant mt-1">データ管理・クリーンアップ</p>
+        <p className="text-sm text-md-on-surface-variant mt-1">データ管理・退職者・打刻制限</p>
       </div>
 
       <div className="bg-md-surface rounded-md-xl shadow-md-1 overflow-hidden max-w-2xl">
@@ -199,6 +200,7 @@ export default function SettingsPage() {
         </div>
       </div>
 
+      <RetirementSettings />
       <IpAllowlistSettings />
     </div>
   );

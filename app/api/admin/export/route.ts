@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createServiceClient } from '@/lib/supabase/server';
-import { formatTime } from '@/lib/utils';
+import { isAuthenticated } from '@/lib/auth';
+import { formatTime, isEmployedOn } from '@/lib/utils';
 import { ActionType } from '@/types';
 import { fetchMonthlyLeaves, formatLeaveEntry, normalizeName, LeaveEntry } from '@/lib/leave';
 import { formatLeaveDetail, groupLeaves } from '@/lib/clinic-calendar';
@@ -21,6 +22,9 @@ const CALENDAR_HEADERS = ['年休（カレンダー）', '代休', '大腸検査
 const COL_WIDTHS = [12, 8, 8, 10, 10, 8, 8, 14, 14, 40, 40, 20, 18, 22, 10];
 
 export async function GET(request: NextRequest) {
+  if (!(await isAuthenticated())) {
+    return NextResponse.json({ error: 'ログインが必要です' }, { status: 401 });
+  }
   const { searchParams } = new URL(request.url);
   const month = searchParams.get('month');
   if (!month) return NextResponse.json({ error: 'month is required' }, { status: 400 });
@@ -79,7 +83,10 @@ export async function GET(request: NextRequest) {
   const duties = calendarError ? [] : calendarDuties.data ?? [];
 
   const records = data ?? [];
-  const staff = staffList ?? [];
+  // 退職した月までは出力する。退職後の月でも打刻が残っていれば省かない
+  const staff = (staffList ?? []).filter(
+    (s) => isEmployedOn(s, `${month}-01`) || records.some((r: any) => r.staff_id === s.id)
+  );
   const memos = memosData ?? [];
   const remarks = remarksData ?? [];
 

@@ -7,6 +7,7 @@ import {
   STATUS_BADGE_CLASS,
   calculateWorkHours,
   formatTime,
+  isEmployedOn,
 } from '@/lib/utils';
 import { Staff, AttendanceRecord, ActionType, AttendanceStatus } from '@/types';
 import { DashboardRefresher } from '@/components/admin/DashboardRefresher';
@@ -29,7 +30,7 @@ export default async function AdminDashboard() {
   const records: AttendanceRecord[] = todayRecords ?? [];
   const prevRecords: AttendanceRecord[] = yesterdayRecords ?? [];
 
-  const staffStatuses = staff.map((s) => {
+  const staffStatuses = staff.filter((s) => isEmployedOn(s, today)).map((s) => {
     const myRecords = records.filter((r) => r.staff_id === s.id);
     const lastRecord = myRecords[myRecords.length - 1] ?? null;
     const status = getStatusFromAction(lastRecord?.action ?? null);

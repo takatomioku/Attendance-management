@@ -15,10 +15,18 @@ export type AttendanceStatus =
   | 'out'
   | 'finished';
 
+export type StaffRole = 'doctor' | 'nurse' | 'clerk';
+
 export interface Staff {
   id: string;
   name: string;
   display_order: number;
+  /** 職種。未設定なら null */
+  role: StaffRole | null;
+  /** 大腸検査の当番に入るか */
+  colonoscopy: boolean;
+  /** 最終在籍日（YYYY-MM-DD）。在籍中は null */
+  retired_on: string | null;
 }
 
 export interface AttendanceRecord {

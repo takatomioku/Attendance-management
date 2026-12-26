@@ -1,6 +1,6 @@
 import { type ClassValue, clsx } from 'clsx';
 import { twMerge } from 'tailwind-merge';
-import { ActionType, AttendanceRecord, AttendanceStatus } from '@/types';
+import { ActionType, AttendanceRecord, AttendanceStatus, Staff } from '@/types';
 
 export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs));
@@ -70,6 +70,11 @@ export function getJSTDateString(date?: Date): string {
   const d = date ?? new Date();
   const jst = new Date(d.getTime() + 9 * 60 * 60 * 1000);
   return jst.toISOString().split('T')[0];
+}
+
+/** 指定日（YYYY-MM-DD）に在籍しているか。retired_on は最終在籍日なので当日までは true */
+export function isEmployedOn(staff: Pick<Staff, 'retired_on'>, date: string): boolean {
+  return !staff.retired_on || date <= staff.retired_on;
 }
 
 /** ISO文字列 → JST HH:MM */

@@ -44,11 +44,12 @@ rm -rf .next node_modules && npm install
 | `/api/attendance/status` | GET | 職員の最終打刻状態取得（単件、現在未使用） |
 | `/api/admin/records` | GET / POST | 管理者用打刻記録の取得・追加 |
 | `/api/admin/records/[id]` | PUT / DELETE | 個別レコードの編集・削除 |
-| `/api/admin/export` | GET | Excelエクスポート（職員別シート、J列に連絡メモ、K列に備考、L列に有給、M〜O列に休みカレンダー） |
+| `/api/admin/export` | GET | Excelエクスポート（職員別シート、J列に連絡メモ、K列に備考、L列に有給、M〜O列に休みカレンダー。要ログイン） |
 | `/api/admin/cleanup` | GET / DELETE | 古いデータの件数確認・一括削除 |
 | `/api/admin/remarks` | GET / PUT | 管理者備考の取得（`?month=YYYY-MM`）・upsert/削除 |
 | `/api/admin/ip-allowlist` | GET / POST / DELETE | 院内Wi-Fi打刻制限の設定取得・ON/OFF切替・許可IP追加/削除 |
 | `/api/admin/ip-allowlist/auto` | POST | IP監視プログラムからの許可IP自動更新（Bearerトークン認証） |
+| `/api/admin/staff` | PUT | 職員の最終在籍日（`retired_on`）の設定・解除（要ログイン） |
 | `/api/memos` | GET / POST | 連絡メモの取得・投稿（`?month=YYYY-MM` でフィルタ） |
 | `/api/calendar` | GET | 休みカレンダーの月データ一式（`?month=YYYY-MM`） |
 | `/api/calendar/leaves` | POST / DELETE | 年休・代休の登録・取り消し |
@@ -63,7 +64,7 @@ rm -rf .next node_modules && npm install
 | `/admin/monthly` | 月次集計 |
 | `/admin/calendar` | 休みカレンダー（締め切り日・臨時の休みの設定、締め切り後の修正） |
 | `/admin/edit` | 打刻修正（レコードの追加・編集・削除） |
-| `/admin/settings` | 設定（古いデータの一括削除・院内Wi-Fi打刻制限） |
+| `/admin/settings` | 設定（古いデータの一括削除・退職者の設定・院内Wi-Fi打刻制限） |
 
 `app/admin/layout.tsx` が管理者共通レイアウト（ナビゲーション・ログアウトボタン）を提供。
 
@@ -156,10 +157,20 @@ clock_out → clock_in  （複数セッション対応）
 - **休診・祝日・検査日の判定**は `lib/clinic-calendar.ts` に集約（DBアクセスなし、画面とAPIの両方で使う）。休診は日曜・祝日・第2第4第5土曜・第1第3土曜の午後・第1第3第5水曜の午後と `clinic_closures`。大腸検査は第2・第4水曜の午後（午後が休診なら実施しない）。祝日は計算で求めており、法改正で祝日が変わったら `FIXED_HOLIDAYS` / `MONDAY_HOLIDAYS` を直す。
 - **休みは半日1行**で `staff_leaves` に保存し、1日休みは午前・午後の2行。表示時に `groupLeaves()` でまとめる。
 - **代休は本人の大腸検査当番に紐付く**（`source_date`）。当番1回につき半日1回。二重使用はユニーク制約、当番に入っていない人の代休と、代休が残る当番の削除は外部キー制約で防ぐ。先に当番を登録しないと代休は入力できない。
-- 当番の定員は `COLONOSCOPY_STAFF` = 4（看護師3人・事務1人）で、5人目は拒否する。`staff` に職種の情報がないため、職種の内訳まではチェックしない。
+- **職種**は `staff.role`（`nurse` / `clerk` / `doctor`）、大腸検査に入るかは `staff.colonoscopy`。入力画面の名前は職種別に並べ、職種が未設定の職員は「その他」に出る。医師と未設定の職員は年休だけ入力できる。職員を追加したら Supabase の Table Editor で両方を設定する。
+- 当番の定員は職種別（`COLONOSCOPY_CAPACITY`: 看護師3人・事務1人）で、超える登録は拒否する。
 - **締め切り**は月ごと（`calendar_deadlines`）で当日まで入力可。過ぎると職員は登録も取り消しもできず、ログイン中の管理者だけ変更できる。判定は `lib/calendar-server.ts` の `getLockState()`。
 - 休診日への入力は管理者でも不可。入力後に臨時の休みを設定した場合、入力は消さずに赤く表示し、管理者画面に一覧を出す。
+- **印刷**は「印刷」ボタン（`window.print()`）と Tailwind の `print:` 指定で、A4横1枚に収める。用紙設定の `@page` は他の画面の印刷に影響しないよう `LeaveCalendar.tsx` 内の `<style>` に置く。
 - Tailwind は `lib/` を走査しないため、色クラスは `components/calendar/chips.ts` に置く。
+
+### 退職者の扱い
+
+`staff.retired_on`（最終在籍日）を `/admin/settings` の `RetirementSettings` で設定すると、翌日から画面に出なくなる。判定は `lib/utils.ts` の `isEmployedOn(staff, date)`。
+
+- 隠れる場所: 打刻画面（打刻・メモ・タイムカード）、ダッシュボード、休みカレンダーの名前の選択肢（退職日より後の日付のみ）、月次集計とExcel（退職の翌月から。ただし打刻が残っている月は出す）
+- 打刻修正の選択肢には「（退職）」を付けて残す（過去の打刻を直せるように）
+- **`staff` の行は削除しない**。打刻・メモ・備考・休みが `ON DELETE CASCADE` ですべて消える
 
 ### タイムゾーン
 
@@ -259,8 +270,8 @@ setState(Array.isArray(data) ? data : []);
 
 ## Supabaseスキーマ
 
-`supabase/schema.sql` に定義（休みカレンダーの4テーブルのみ `supabase/leave_calendar.sql`）。テーブル:
-- `staff`: 職員マスタ（id, name, display_order）
+`supabase/schema.sql` に定義（休みカレンダーの4テーブルのみ `supabase/leave_calendar.sql`。既存環境への `staff` の列追加は `supabase/staff_columns.sql`）。テーブル:
+- `staff`: 職員マスタ（id, name, display_order, role, colonoscopy, retired_on）
 - `attendance_records`: 打刻記録（staff_id, action, timestamp, work_date, note）
 - `staff_memos`: 連絡メモ（staff_id, memo_date, content）— 職員が打刻画面から投稿
 - `daily_remarks`: 管理者備考（staff_id, remark_date, content）— 管理者が月次画面からインライン編集。`(staff_id, remark_date)` にユニーク制約
